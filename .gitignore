@@ -222,4 +222,12 @@ __marimo__/
 AGENTS.md
 /data/
 *.pdf
-.env
+# Segredos de ambiente; os exemplos podem ser versionados.
+.env.*
+!.env.example
+!.env.*.example
+
+# Credenciais e configurações locais
+.aws/
+.codex/
+*.postman_environment.json
