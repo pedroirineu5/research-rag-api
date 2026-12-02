@@ -72,6 +72,12 @@ O fluxo anterior permanece disponível com Python 3.13 e `uv`: copie `envs/.env.
 
 ## Autenticação
 
+### Collection do Postman
+
+Importe [Research-RAG-API.postman_collection.json](postman/Research-RAG-API.postman_collection.json) no Postman. Nas variáveis da collection, ajuste `base_url`, `email` e `password` (para produção local, use a porta `8001`). Cadastre o usuário e execute **Entrar**: os tokens serão salvos automaticamente. Se o usuário já existir, faça apenas o login; **Renovar access token** atualiza o token de acesso.
+
+Execute **Listar sistemas** e ajuste `system_slug` para um sistema disponível. **Criar conversa** salva o ID para as requisições seguintes. O banco deve estar migrado e o sistema indexado; enviar mensagens requer a configuração da OpenAI e pode gerar custos. Evite compartilhar a collection com credenciais ou tokens preenchidos.
+
 | Método | Rota | Corpo | Resultado |
 |---|---|---|---|
 | POST | `/accounts/register` | `{"email":"player@example.com","password":"senha-com-8-ou-mais"}` | Usuário criado (`201`) |
