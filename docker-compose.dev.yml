@@ -2,7 +2,7 @@ name: research-rag-dev
 services:
   postgres:
     image: postgres:17
-    env_file: envs/.env.dev
+    env_file: .envs/dev/.env.dev
     volumes:
       - postgres_dev_data:/var/lib/postgresql/data
     healthcheck:
@@ -14,7 +14,7 @@ services:
     build:
       context: .
       target: development
-    env_file: envs/.env.dev
+    env_file: .envs/dev/.env.dev
     ports:
       - "127.0.0.1:8002:8000"
     volumes:

@@ -2,7 +2,7 @@ name: research-rag-prod
 services:
   postgres:
     image: postgres:17
-    env_file: envs/.env.prod
+    env_file: .envs/prod/.env.prod
     volumes:
       - postgres_prod_data:/var/lib/postgresql/data
     healthcheck:
@@ -15,7 +15,7 @@ services:
     build:
       context: .
       target: production
-    env_file: envs/.env.prod
+    env_file: .envs/prod/.env.prod
     ports:
       - "127.0.0.1:8001:8000"
     depends_on:
