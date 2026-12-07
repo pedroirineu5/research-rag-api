@@ -231,3 +231,6 @@ AGENTS.md
 .aws/
 .codex/
 *.postman_environment.json
+
+.agents/
+AGENTS.md

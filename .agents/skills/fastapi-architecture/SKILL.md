@@ -3,7 +3,7 @@ name: fastapi-architecture
 description: Design or revise boundaries in this FastAPI research RAG API. Use for "design the FastAPI architecture", "organize routers and services", "decide where this logic belongs", or a new domain or integration. Do not use for a single endpoint edit with no structural decision.
 license: CC-BY-4.0
 metadata:
-  author: research-rag-api contributors
+  author: polaris contributors
   version: 1.0.0
 ---
 

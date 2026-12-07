@@ -1,4 +1,4 @@
-# Research RAG API
+# Polaris API
 
 API FastAPI para conversar em inglês sobre regras e criação de personagens usando o Dungeons & Dragons SRD 5.2.1. O PDF está indexado no File Search da OpenAI; usuários, conversas e mensagens ficam no PostgreSQL.
 
@@ -74,7 +74,7 @@ O fluxo anterior permanece disponível com Python 3.13 e `uv`: copie `envs/.env.
 
 ### Collection do Postman
 
-Importe [Research-RAG-API.postman_collection.json](postman/Research-RAG-API.postman_collection.json) no Postman. Nas variáveis da collection, ajuste `base_url`, `email` e `password` (para produção local, use a porta `8001`). Cadastre o usuário e execute **Entrar**: os tokens serão salvos automaticamente. Se o usuário já existir, faça apenas o login; **Renovar access token** atualiza o token de acesso.
+Importe [Polaris-API.postman_collection.json](postman/Polaris-API.postman_collection.json) no Postman. Nas variáveis da collection, ajuste `base_url`, `email` e `password` (para produção local, use a porta `8001`). Cadastre o usuário e execute **Entrar**: os tokens serão salvos automaticamente. Se o usuário já existir, faça apenas o login; **Renovar access token** atualiza o token de acesso.
 
 Execute **Listar sistemas** e ajuste `system_slug` para um sistema disponível. **Criar conversa** salva o ID para as requisições seguintes. O banco deve estar migrado e o sistema indexado; enviar mensagens requer a configuração da OpenAI e pode gerar custos. Evite compartilhar a collection com credenciais ou tokens preenchidos.
 
@@ -98,6 +98,16 @@ uv run alembic upgrade head
 uv run python -m app.knowledge.cli register --slug sistema-a --name "Nome do sistema" --language pt-BR
 uv run python -m app.knowledge.cli ingest --slug sistema-a --pdf /caminho/para/livro.pdf
 uv run python -m app.knowledge.cli list
+```
+
+Para reutilizar um Vector Store já existente na OpenAI em um banco novo (sem reenviar o PDF nem gerar novo custo), cadastre o sistema e use `link`:
+
+```bash
+# Sincroniza automaticamente os arquivos já indexados (requer OPENAI_API_KEY)
+uv run python -m app.knowledge.cli link --slug dnd-srd-5-2-1 --vector-store-id vs_...
+
+# Ou vincula manualmente sem chamar a API da OpenAI
+uv run python -m app.knowledge.cli link --slug dnd-srd-5-2-1 --vector-store-id vs_... --file-id file-... --filename SRD_CC_v5.2.1.pdf
 ```
 
 O SRD 5.2.1 já foi ingerido. Esses comandos servem para adicionar outro sistema no futuro. Cada sistema recebe seu próprio Vector Store. Consulte `list` antes de repetir uma ingestão, pois cada execução pode reenviar o PDF e gerar custo.

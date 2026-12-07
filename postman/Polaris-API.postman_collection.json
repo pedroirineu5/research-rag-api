@@ -1,6 +1,6 @@
 {
   "info": {
-    "name": "Research RAG API",
+    "name": "Polaris API",
     "description": "Configure as variáveis da collection, cadastre um usuário e faça login. O login salva os tokens; criar conversa salva o ID. Para conversar, selecione um sistema retornado por Listar sistemas e configure system_slug. A API precisa estar em execução, com banco migrado e sistema indexado; enviar mensagens também requer configuração da OpenAI.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },

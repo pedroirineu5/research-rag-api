@@ -1,4 +1,4 @@
-name: research-rag-prod
+name: polaris-prod
 services:
   postgres:
     image: postgres:17

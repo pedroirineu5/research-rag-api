@@ -3,7 +3,7 @@ name: fastapi-feature-workflow
 description: Deliver a FastAPI feature in this research RAG API from request through a verified vertical slice. Use for "add a FastAPI endpoint", "implement the next phase", or "build this API feature". Do not use for architecture discussion alone or isolated test design.
 license: CC-BY-4.0
 metadata:
-  author: research-rag-api contributors
+  author: polaris contributors
   version: 1.0.0
 ---
 

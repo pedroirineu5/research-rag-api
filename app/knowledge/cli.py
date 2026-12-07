@@ -7,7 +7,12 @@ from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.knowledge.models import Document, RpgSystem
-from app.knowledge.service import ingest_pdf, register_system
+from app.knowledge.service import (
+    ingest_pdf,
+    link_document,
+    register_system,
+    sync_vector_store,
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -24,11 +29,28 @@ def main(argv: list[str] | None = None) -> int:
     ingest.add_argument("--slug", required=True)
     ingest.add_argument("--pdf", required=True, type=Path)
 
+    link = commands.add_parser(
+        "link",
+        help="Vincular um Vector Store já existente na OpenAI ao banco local",
+    )
+    link.add_argument("--slug", required=True)
+    link.add_argument("--vector-store-id", required=True)
+    link.add_argument("--file-id")
+    link.add_argument("--filename")
+
     commands.add_parser("list", help="Listar sistemas e documentos")
     args = parser.parse_args(argv)
 
     if args.command == "ingest" and not os.environ.get("OPENAI_API_KEY"):
         parser.error("configure OPENAI_API_KEY no .env antes da ingestão")
+    if args.command == "link":
+        if bool(args.file_id) != bool(args.filename):
+            parser.error("--file-id e --filename devem ser informados juntos")
+        if not args.file_id and not os.environ.get("OPENAI_API_KEY"):
+            parser.error(
+                "configure OPENAI_API_KEY no .env para sincronizar com a OpenAI, "
+                "ou informe --file-id e --filename"
+            )
 
     with SessionLocal() as db:
         if args.command == "register":
@@ -48,6 +70,38 @@ def main(argv: list[str] | None = None) -> int:
                 f"Documento {document.id}: {document.status}, "
                 f"file_id={document.file_id}"
             )
+        elif args.command == "link":
+            if args.file_id:
+                document = link_document(
+                    db,
+                    slug=args.slug,
+                    vector_store_id=args.vector_store_id,
+                    file_id=args.file_id,
+                    filename=args.filename,
+                )
+                print(
+                    f"Documento {document.id} vinculado: {document.filename} "
+                    f"(file_id={document.file_id}, "
+                    f"vector_store_id={args.vector_store_id})"
+                )
+            else:
+                linked = sync_vector_store(
+                    db,
+                    slug=args.slug,
+                    vector_store_id=args.vector_store_id,
+                    client=OpenAI(),
+                )
+                if not linked:
+                    print(
+                        f"Sistema '{args.slug}' já está sincronizado com "
+                        f"{args.vector_store_id}"
+                    )
+                for document in linked:
+                    print(
+                        f"Documento {document.id} vinculado: {document.filename} "
+                        f"(file_id={document.file_id}, "
+                        f"vector_store_id={args.vector_store_id})"
+                    )
         else:
             systems = db.scalars(select(RpgSystem).order_by(RpgSystem.slug)).all()
             for system in systems:

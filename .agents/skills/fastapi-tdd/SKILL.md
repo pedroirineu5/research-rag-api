@@ -3,7 +3,7 @@ name: fastapi-tdd
 description: Drive a FastAPI behavior change in this project with a red-green-refactor cycle. Use for "TDD", "write the test first", "add tests for this endpoint", or a behavior change needing regression coverage. Do not use for design-only discussion or tests that mirror implementation details.
 license: CC-BY-4.0
 metadata:
-  author: research-rag-api contributors
+  author: polaris contributors
   version: 1.0.0
 ---
 
