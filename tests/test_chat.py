@@ -1,4 +1,6 @@
+import json
 from collections.abc import Iterator
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -12,6 +14,7 @@ from app.accounts.security import create_token
 from app.chat.service import get_chat_client
 from app.db import Base, get_db
 from app.knowledge.models import Document, RpgSystem
+from app.knowledge.rag_a import RetrievedChunk
 from main import app
 
 
@@ -52,6 +55,7 @@ class FakeChatClient:
 def chat_setup(
     monkeypatch: pytest.MonkeyPatch,
 ) -> Iterator[tuple[TestClient, dict[str, str]]]:
+    monkeypatch.setenv("RAG_BACKEND", "openai")
     monkeypatch.setenv(
         "JWT_SECRET_KEY", "test-secret-with-at-least-thirty-two-characters"
     )
@@ -141,6 +145,12 @@ def test_send_message_returns_answer_and_sources(
     assert fake.calls[0]["tools"][0]["vector_store_ids"] == ["vs_dnd"]
     assert fake.calls[0]["include"] == ["file_search_call.results"]
     assert "English" in fake.calls[0]["instructions"]
+    assert set(answer.json()["sources"][0]) == {
+        "book",
+        "filename",
+        "excerpt",
+        "file_id",
+    }
 
     detail = client.get(f"/conversations/{conversation['id']}", headers=headers)
     assert [message["role"] for message in detail.json()["messages"]] == [
@@ -284,3 +294,94 @@ def test_ready_systems_require_authentication(
     assert systems.status_code == 200
     assert systems.json()[0]["slug"] == "dnd-srd-5-2-1"
     assert systems.json()[0]["response_language"] == "en"
+
+
+def test_chroma_requires_a_published_index(
+    chat_setup: tuple[TestClient, dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    client, headers = chat_setup
+    conversation = client.post(
+        "/conversations", json={"system_slug": "dnd-srd-5-2-1"}, headers=headers
+    ).json()
+    monkeypatch.setenv("RAG_BACKEND", "chroma")
+    monkeypatch.setenv("RAG_A_INDEX_DIR", str(tmp_path / "missing"))
+    fake = FakeChatClient()
+    app.dependency_overrides[get_chat_client] = lambda: fake
+
+    assert client.get("/systems", headers=headers).json() == []
+    response = client.post(
+        "/conversations", json={"system_slug": "dnd-srd-5-2-1"}, headers=headers
+    )
+    assert response.status_code == 409
+    sent = client.post(
+        f"/conversations/{conversation['id']}/messages",
+        json={"content": "What is the longbow's range?"},
+        headers=headers,
+    )
+    assert sent.status_code == 502
+    detail = client.get(f"/conversations/{conversation['id']}", headers=headers).json()
+    assert detail["messages"] == []
+    assert fake.calls == []
+    assert not (tmp_path / "missing").exists()
+
+
+def test_chroma_responds_using_existing_chat_and_citation_contract(
+    chat_setup: tuple[TestClient, dict[str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("RAG_BACKEND", "chroma")
+    monkeypatch.setattr("app.chat.router.rag_a_is_ready", lambda: True)
+    chunks = [
+        RetrievedChunk("bow", "Longbow 150/600 ft.", "srd", "SRD.pdf", 91, "Equipment"),
+        RetrievedChunk(
+            "armor", "Plate armor AC 18.", "srd", "SRD.pdf", 92, "Equipment"
+        ),
+    ]
+    questions = []
+    requests = []
+
+    def retrieve(question):
+        questions.append(question)
+        return chunks
+
+    def generate(**kwargs):
+        requests.append(kwargs)
+        return SimpleNamespace(
+            status="completed",
+            id="resp_chroma",
+            model="gpt-6-luna",
+            output_text="The longbow range is 150/600 ft. [T1]",
+        )
+
+    monkeypatch.setattr("app.chat.service.retrieve_rag_a", retrieve)
+    app.dependency_overrides[get_chat_client] = lambda: SimpleNamespace(
+        responses=SimpleNamespace(create=generate)
+    )
+    client, headers = chat_setup
+    assert [
+        item["slug"] for item in client.get("/systems", headers=headers).json()
+    ] == ["dnd-srd-5-2-1"]
+    conversation = client.post(
+        "/conversations", json={"system_slug": "dnd-srd-5-2-1"}, headers=headers
+    ).json()
+    url = f"/conversations/{conversation['id']}/messages"
+    for question in ("Qual o alcance do arco longo?", "E o alcance máximo?"):
+        response = client.post(url, json={"content": question}, headers=headers)
+        assert response.status_code == 200
+    assert questions == ["Qual o alcance do arco longo?", "E o alcance máximo?"]
+    assert [item["role"] for item in requests[1]["input"]] == [
+        "user",
+        "assistant",
+        "user",
+    ]
+    assert "tools" not in requests[1]
+    assert "English" in requests[1]["instructions"]
+    assert "Plate armor" in json.loads(requests[1]["input"][-1]["content"])["evidence"]
+    assert response.json()["answer"] == "The longbow range is 150/600 ft."
+    sources = response.json()["sources"]
+    assert [(source["page"], source["section"]) for source in sources] == [
+        (91, "Equipment")
+    ]
+    detail = client.get(f"/conversations/{conversation['id']}", headers=headers).json()
+    assert detail["messages"][-1]["citations"] == sources

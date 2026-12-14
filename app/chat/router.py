@@ -25,6 +25,7 @@ from app.chat.service import (
 )
 from app.db import get_db
 from app.knowledge.models import Document, RpgSystem
+from app.knowledge.rag_a import SRD_SLUG, rag_a_is_ready, use_rag_a
 
 router = APIRouter(prefix="/conversations", tags=["chat"])
 systems_router = APIRouter(prefix="/systems", tags=["systems"])
@@ -59,16 +60,18 @@ def _owned_conversation(
 
 @systems_router.get("", response_model=list[SystemRead])
 def list_systems(db: DbSession, user: CurrentUser) -> list[SystemRead]:
-    systems = db.scalars(
-        select(RpgSystem)
-        .where(
+    query = select(RpgSystem).order_by(RpgSystem.name)
+    if use_rag_a():
+        if not rag_a_is_ready():
+            return []
+        query = query.where(RpgSystem.slug == SRD_SLUG)
+    else:
+        query = query.where(
             RpgSystem.vector_store_id.is_not(None),
             select(Document.id)
             .where(Document.system_id == RpgSystem.id, Document.status == "completed")
             .exists(),
         )
-        .order_by(RpgSystem.name)
-    )
     return [
         SystemRead(
             id=system.id,
@@ -77,7 +80,7 @@ def list_systems(db: DbSession, user: CurrentUser) -> list[SystemRead]:
             language=system.language,
             response_language=system.response_language,
         )
-        for system in systems
+        for system in db.scalars(query)
     ]
 
 
@@ -88,12 +91,19 @@ def create_conversation(
     system = db.scalar(select(RpgSystem).where(RpgSystem.slug == data.system_slug))
     if system is None:
         raise HTTPException(status_code=404, detail="Sistema não encontrado")
-    ready = db.scalar(
-        select(Document.id).where(
-            Document.system_id == system.id, Document.status == "completed"
+    if use_rag_a():
+        ready = system.slug == SRD_SLUG and rag_a_is_ready()
+    else:
+        ready = (
+            bool(system.vector_store_id)
+            and db.scalar(
+                select(Document.id).where(
+                    Document.system_id == system.id, Document.status == "completed"
+                )
+            )
+            is not None
         )
-    )
-    if not system.vector_store_id or ready is None:
+    if not ready:
         raise HTTPException(status_code=409, detail="Sistema ainda não indexado")
     conversation = Conversation(user_id=user.id, system_id=system.id)
     db.add(conversation)

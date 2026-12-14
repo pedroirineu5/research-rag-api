@@ -6,14 +6,28 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.accounts.models import User
+from app.chat.grounded import (
+    MAX_OUTPUT_TOKENS,
+    REASONING_EFFORT,
+    answer_with_context,
+    get_chat_client,
+    get_generation_model,
+)
 from app.chat.models import Conversation, Message
 from app.chat.prompt import grounding_prompt, refusal_text
 from app.chat.schemas import Source
 from app.knowledge.models import Document, RpgSystem
+from app.knowledge.rag_a import SRD_SLUG, RagAIndexError, retrieve_rag_a, use_rag_a
+
+__all__ = [
+    "ChatProviderError",
+    "ChatRateLimitExceeded",
+    "answer_question",
+    "get_chat_client",
+]
 
 HISTORY_MESSAGES = 10
 MAX_RESULTS = 5
-MAX_OUTPUT_TOKENS = 1200
 
 
 class ChatRateLimitExceeded(Exception):
@@ -22,10 +36,6 @@ class ChatRateLimitExceeded(Exception):
 
 class ChatProviderError(Exception):
     pass
-
-
-def get_chat_client() -> OpenAI:
-    return OpenAI(timeout=60.0, max_retries=1)
 
 
 def _extract_sources(
@@ -49,6 +59,44 @@ def _extract_sources(
             if len(sources) >= MAX_RESULTS:
                 return sources
     return sources
+
+
+def _answer_with_file_search(
+    db: Session, system: RpgSystem, history: list[dict[str, str]], client: OpenAI
+) -> tuple[str, list[Source], str]:
+    response = client.responses.create(
+        model=get_generation_model(),
+        instructions=grounding_prompt(system.name, system.response_language),
+        input=history,
+        tools=[
+            {
+                "type": "file_search",
+                "vector_store_ids": [system.vector_store_id],
+                "max_num_results": MAX_RESULTS,
+            }
+        ],
+        tool_choice={"type": "file_search"},
+        include=["file_search_call.results"],
+        max_tool_calls=1,
+        max_output_tokens=MAX_OUTPUT_TOKENS,
+        reasoning={"effort": REASONING_EFFORT},
+        store=False,
+    )
+    if response.status != "completed":
+        raise RuntimeError(f"Resposta incompleta: {response.status}")
+
+    documents = {
+        doc.file_id: doc.filename
+        for doc in db.scalars(
+            select(Document).where(
+                Document.system_id == system.id, Document.status == "completed"
+            )
+        )
+        if doc.file_id
+    }
+    sources = _extract_sources(response, system, documents)
+    answer = response.output_text.strip() if sources else ""
+    return answer or refusal_text(system.response_language), sources, response.id
 
 
 def answer_question(
@@ -101,50 +149,36 @@ def answer_question(
     db.commit()
 
     try:
-        response = client.responses.create(
-            model=os.environ.get("OPENAI_MODEL", "gpt-6-luna"),
-            instructions=grounding_prompt(system.name, system.response_language),
-            input=history,
-            tools=[
-                {
-                    "type": "file_search",
-                    "vector_store_ids": [system.vector_store_id],
-                    "max_num_results": MAX_RESULTS,
-                }
-            ],
-            tool_choice={"type": "file_search"},
-            include=["file_search_call.results"],
-            max_tool_calls=1,
-            max_output_tokens=MAX_OUTPUT_TOKENS,
-            reasoning={"effort": "low"},
-            store=False,
-        )
-        if response.status != "completed":
-            raise RuntimeError(f"Resposta incompleta: {response.status}")
+        if use_rag_a():
+            if system.slug != SRD_SLUG:
+                raise RagAIndexError("Sistema indisponível no RAG A")
+            run = answer_with_context(
+                question=question,
+                system_name=system.name,
+                response_language=system.response_language,
+                client=client,
+                model=get_generation_model(),
+                retrieve=retrieve_rag_a,
+                history=history[:-1],
+            )
+            answer = run.answer
+            sources = [citation.source for citation in run.citations]
+            response_id = run.response_id
+        else:
+            answer, sources, response_id = _answer_with_file_search(
+                db, system, history, client
+            )
     except Exception as exc:
         db.delete(user_message)
         conversation.title = original_title
         db.commit()
         raise ChatProviderError from exc
 
-    documents = {
-        doc.file_id: doc.filename
-        for doc in db.scalars(
-            select(Document).where(
-                Document.system_id == system.id, Document.status == "completed"
-            )
-        )
-        if doc.file_id
-    }
-    sources = _extract_sources(response, system, documents)
-    answer = response.output_text.strip() if sources else ""
-    if not answer:
-        answer = refusal_text(system.response_language)
     assistant_message = Message(
         conversation_id=conversation.id,
         role="assistant",
         content=answer,
-        response_id=response.id,
+        response_id=response_id,
         citations=[source.model_dump() for source in sources],
     )
     db.add(assistant_message)

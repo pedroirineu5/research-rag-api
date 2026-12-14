@@ -22,7 +22,7 @@ Sessão de planejamento inicial: **2026-11-16**.
 | D11 | Histórico salvo no banco; janela das últimas N mensagens | Aceita (detalhada em D21) |
 | D12 | Autenticação JWT, isolamento por usuário, throttling | Aceita (ajustada por D26) |
 | D13 | Resposta única em JSON com fontes; streaming depois | Aceita (ajustada por D26) |
-| D14 | Avaliação técnica com dataset "golden" e métricas de recuperação | Descartada (ver D22) |
+| D14 | Avaliação técnica com dataset "golden" e métricas de recuperação | Substituída por D32 |
 | D15 | Apps Django por domínio + camada de serviço | Substituída por D26 |
 | D16 | Docker só para o PostgreSQL; uv; .env; pytest; ruff | Aceita (ajustada por D18 e D26) |
 | D17 | Grounding estrito, com recusa explícita e prompt versionado | Aceita (citação revista em D20) |
@@ -40,6 +40,7 @@ Sessão de planejamento inicial: **2026-11-16**.
 | D29 | Idioma de resposta configurado por sistema | Aceita |
 | D30 | MVP com um único SRD | Aceita |
 | D31 | Modelo e limites da API de chat | Aceita |
+| D32 | RAG A e protocolo de comparação técnica | Aceita |
 
 ---
 
@@ -109,8 +110,8 @@ Sessão de planejamento inicial: **2026-11-16**.
 - **Consequências:** o FastAPI roda em um servidor ASGI. A resposta única em JSON funciona tanto com `def` quanto com `async def`.
 
 ## D14 — Avaliação técnica (dataset "golden")
-- **Status:** Descartada (ver D22)
-- **Motivo:** com D18 a recuperação é caixa-preta, e o foco passou a ser a utilidade para os jogadores.
+- **Status:** Substituída por D32
+- **Histórico:** com D18 a recuperação era opaca e o foco inicial passou para a utilidade aos jogadores (D22). D32 retoma a avaliação técnica no TCC.
 
 ## D15 — Organização do projeto Django
 - **Status:** Substituída por D26
@@ -210,6 +211,12 @@ Sessão de planejamento inicial: **2026-11-16**.
 - **Status:** Aceita em 2026-11-26
 - **Decisão:** usar `gpt-6-luna` por padrão, configurável por `OPENAI_MODEL`. Enviar as últimas 10 mensagens, pedir até 5 resultados de File Search e limitar a resposta a 1200 tokens. Forçar uma chamada de File Search e recusar quando nenhum trecho do arquivo registrado sustentar a resposta. Limitar a 30 perguntas por usuário em uma hora, configurável por `CHAT_REQUESTS_PER_HOUR`. Guardar o histórico no PostgreSQL e chamar a Responses API com `store=False`.
 - **Consequências:** o controle de uso é compartilhado entre instâncias via PostgreSQL. O orçamento mensal total fica para a configuração de produção da Fase 5. O `response_id` é guardado para diagnóstico, mas a resposta não fica armazenada na OpenAI para consulta posterior.
+
+## D32 — RAG A e comparação técnica
+
+- **Decisão:** manter File Search como padrão do chat e oferecer ChromaDB como opção do RAG A na mesma API. O corpus é o PDF oficial do SRD 5.2.1. Os chunks preservam página física e seção principal. As fontes da resposta com contexto explícito correspondem aos identificadores citados pelo modelo e validados contra o contexto enviado.
+- **Protocolo:** executar perguntas isoladas e gerar respostas em português do Brasil. Usar o mesmo PDF, dataset, modelo, prompt, formato de evidência e orçamento nas três variantes. Na etapa do RAG OpenAI, usar busca direta no Vector Store. Compartilhar embeddings e segmentação entre RAG A e B, salvo justificativa registrada.
+- **Consequências:** publicar o Chroma pela CLI e executar o benchmark fora da API. Validar o piloto e congelar as configurações antes das 100 perguntas. [Operação e protocolo do RAG A](rag-a.md)
 
 ---
 

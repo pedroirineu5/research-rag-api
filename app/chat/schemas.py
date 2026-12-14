@@ -27,6 +27,10 @@ class Source(BaseModel):
     filename: str
     excerpt: str
     file_id: str
+    page: int | None = Field(default=None, exclude_if=lambda page: page is None)
+    section: str | None = Field(
+        default=None, exclude_if=lambda section: section is None
+    )
 
 
 class MessageRead(BaseModel):

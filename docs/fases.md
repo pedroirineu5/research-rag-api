@@ -110,3 +110,7 @@ Decisões: D22.
 - Ficha de personagem estruturada e salva (revisaria D10)
 - Reescrita da pergunta com base no histórico (query rewriting)
 - Integração com Discord
+
+## Avaliação técnica do TCC
+
+O [RAG A](rag-a.md) usa o mesmo chat, com recuperação no Chroma e geração com contexto explícito. O piloto em português com perguntas externas ao conjunto final precede o congelamento do protocolo. A execução comparativa usa as 100 perguntas e o gabarito separado. A integração do RAG OpenAI via busca direta e o RAG B ficam em etapas próprias da comparação.

@@ -1,6 +1,6 @@
 # Polaris API
 
-API FastAPI para conversar em inglês sobre regras e criação de personagens usando o Dungeons & Dragons SRD 5.2.1. O PDF está indexado no File Search da OpenAI; usuários, conversas e mensagens ficam no PostgreSQL.
+API FastAPI para conversar em inglês sobre regras e criação de personagens usando o Dungeons & Dragons SRD 5.2.1. O PDF está indexado no File Search da OpenAI; usuários, conversas e mensagens ficam no PostgreSQL. A [variante experimental RAG A](docs/rag-a.md) usa LangChain e ChromaDB e tem um script de avaliação independente.
 
 ## Executar com Docker
 

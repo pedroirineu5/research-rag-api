@@ -2,11 +2,17 @@ import argparse
 import os
 from pathlib import Path
 
-from openai import OpenAI
+from openai import OpenAI, OpenAIError
 from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.knowledge.models import Document, RpgSystem
+from app.knowledge.rag_a import (
+    RagAIndexError,
+    index_pdf,
+    make_embeddings,
+    rag_a_index_dir,
+)
 from app.knowledge.service import (
     ingest_pdf,
     link_document,
@@ -29,6 +35,12 @@ def main(argv: list[str] | None = None) -> int:
     ingest.add_argument("--slug", required=True)
     ingest.add_argument("--pdf", required=True, type=Path)
 
+    index = commands.add_parser(
+        "index-rag-a", help="Indexar o SRD 5.2.1 no Chroma local"
+    )
+    index.add_argument("--pdf", required=True, type=Path)
+    index.add_argument("--index-dir", type=Path, default=rag_a_index_dir())
+
     link = commands.add_parser(
         "link",
         help="Vincular um Vector Store já existente na OpenAI ao banco local",
@@ -40,6 +52,18 @@ def main(argv: list[str] | None = None) -> int:
 
     commands.add_parser("list", help="Listar sistemas e documentos")
     args = parser.parse_args(argv)
+
+    if args.command == "index-rag-a":
+        if not os.environ.get("OPENAI_API_KEY"):
+            parser.error("configure OPENAI_API_KEY antes da indexação")
+        try:
+            manifest = index_pdf(args.pdf, args.index_dir, make_embeddings())
+        except (OSError, RagAIndexError) as exc:
+            parser.exit(1, f"Falha na indexação: {exc}\n")
+        except OpenAIError as exc:
+            parser.exit(1, f"Falha ao gerar embeddings: {type(exc).__name__}\n")
+        print(f"Índice do RAG A: {args.index_dir} ({manifest['chunk_count']} trechos)")
+        return 0
 
     if args.command == "ingest" and not os.environ.get("OPENAI_API_KEY"):
         parser.error("configure OPENAI_API_KEY no .env antes da ingestão")
